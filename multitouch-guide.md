@@ -1,6 +1,6 @@
 # MultiTouch guide
 
-MultiTouch (version 1.1) turns a small round Waveshare touch board into a pocket set of tools, scorers, games, puzzles, party games and, on the AMOLED boards, music makers. Two AMOLED boards can also play together (see Two boards). Everything is played on the round screen with taps, swipes, drags round the rim, tilting, shaking and knocking.
+MultiTouch (version 1.2) turns a small round Waveshare touch board into a pocket set of tools, scorers, games, puzzles, party games and, on the AMOLED boards, music makers. Two AMOLED boards can also play together (see Two boards). Everything is played on the round screen with taps, swipes, drags round the rim, tilting, shaking and knocking.
 
 ![The home menu](multitouch/screens/home.png)
 
@@ -27,6 +27,7 @@ Pictures of more screens are in [multitouch/screens](multitouch/screens/). They 
   - clearing best scores
   - reset
   - **Web setup**
+  - on the AMOLED boards, a second page with **Power off** and **Power off after**
 - **Web setup:**
   1. Go to Setup > Web setup > Start. The device makes its own Wi-Fi network and shows a QR code.
   2. Scan the code with a phone. The phone joins the network and the setup page opens (or open http://192.168.4.1).
@@ -50,7 +51,8 @@ Pictures of more screens are in [multitouch/screens](multitouch/screens/). They 
 - **Going to sleep:** on the home menu, the centre button puts the device to sleep. It also sleeps by itself after the **Sleep after** time.
 - **Waking up:** a touch or picking it up (movement) wakes it.
 - **Travel mode:** only a double tap wakes it, so it doesn't wake up in a bag.
-- **Deep sleep:** after the **Deep sleep** time asleep, it goes into a deeper sleep to save the battery. A touch still wakes it (and movement, unless travel mode is on). It doesn't deep-sleep while charging or while a timer runs.
+- **Deep sleep:** after the **Deep sleep** time asleep (15 minutes unless you change it), it goes into a deeper sleep to save the battery. A touch still wakes it (and movement, unless travel mode is on), starting at the home menu. It doesn't deep-sleep while charging or while a timer runs.
+- **Power off** (AMOLED boards): Setup's second page (the > in Setup) has **Power off** (tap it, then Confirm) and **Power off after** (3 hours asleep unless you change it). Both turn the whole board off so it uses almost no battery; press the board's **PWR** button to turn it on again. Neither works while it's plugged into USB.
 - **Timers:** a running Pomodoro or Timer wakes the device when it ends.
 - **The music:** while the music plays, the device stays awake.
 
