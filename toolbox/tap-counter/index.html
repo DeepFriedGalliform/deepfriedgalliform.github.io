@@ -34,7 +34,9 @@ h1{font-size:22px;font-weight:800;line-height:1.1;margin:0}
 .stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
 .stat b{display:block;font-size:40px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
-.stat span{font-size:13px;color:var(--mute)}
+.stat span,.stat small{font-size:13px;color:var(--mute)}
+.mult{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 14px;font-size:14px}
+.mult input{width:88px;height:44px;font-size:16px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
 </style>
@@ -42,11 +44,13 @@ h1{font-size:22px;font-weight:800;line-height:1.1;margin:0}
 <nav class="crumb"><a href="../../">DFG.io</a> / <a href="../">Tools</a></nav>
 <header>
   <h1>Tap counter</h1>
-  <label class="tgt" for="target">Sample of <input id="target" type="number" inputmode="numeric" min="2" max="9999" value="30"> pcs</label>
+  <label class="tgt" for="target">Sample of <input id="target" type="number" inputmode="numeric" min="2" max="9999" value="30"> taps</label>
 </header>
 
+<label class="mult" for="mult"><span><b>Pieces per tap</b> (multiplier), e.g. 10 if each tap is a 10-piece pick. 0 = off.</span><input id="mult" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+
 <div class="stats">
-  <div class="stat"><span>Count</span><b id="count">0</b></div>
+  <div class="stat"><span>Taps</span><b id="count">0</b><small id="pcs"></small></div>
   <div class="stat"><span>Elapsed</span><b id="elapsed">0:00</b></div>
 </div>
 <div class="bar"><i id="prog"></i></div>
@@ -64,7 +68,7 @@ h1{font-size:22px;font-weight:800;line-height:1.1;margin:0}
 <style>
 .res{background:var(--ink);color:var(--bg);border-radius:18px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px}
 .res h2{grid-column:1/-1;margin:0 0 4px;font-size:14px;font-weight:600;opacity:.8}
-.res b{display:block;font-size:44px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;color:var(--acc)}
+.res b{display:block;font-size:clamp(26px,9vw,44px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;color:var(--acc)}
 .res span{font-size:14px;opacity:.85}
 .res p{grid-column:1/-1;margin:6px 0 0;font-size:13px;opacity:.75}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
@@ -103,10 +107,11 @@ h1{font-size:22px;font-weight:800;line-height:1.1;margin:0}
 {
 const $=id=>document.getElementById(id);
 const KEY='tp-counter-v1';
+let mult=0;const M=()=>mult>0?mult:1;
 let taps=[],hist=[],target=30,locked=false,timer=null,wake=null;
 
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if(s.target)target=s.target;if(Array.isArray(s.hist))hist=s.hist}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({target,hist}))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if(s.target)target=s.target;if(s.mult)mult=parseFloat(s.mult)||0;if(Array.isArray(s.hist))hist=s.hist}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({target,hist,mult}))}catch(e){}}
 
 const fmtT=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')};
 const f1=n=>n>=100?Math.round(n).toLocaleString():n.toFixed(n>=10?1:2);
@@ -115,7 +120,7 @@ const f1=n=>n>=100?Math.round(n).toLocaleString():n.toFixed(n>=10?1:2);
 function rate(list){
   if(list.length<2)return null;
   const ms=list[list.length-1]-list[0];if(ms<=0)return null;
-  const ppm=(list.length-1)/(ms/60000);
+  const ppm=(list.length-1)/(ms/60000)*M();
   return {ppm,pph:ppm*60,cycle:ms/1000/(list.length-1),ms};
 }
 
@@ -130,16 +135,17 @@ function tick(){
 function render(){
   const n=taps.length;
   $('count').textContent=n;
+  $('pcs').textContent=M()!==1?'= '+(Math.round(n*M()*100)/100).toLocaleString()+' pieces (×'+M()+')':'';
   $('prog').style.width=Math.min(100,n/target*100)+'%';
   $('tapLbl').textContent=n===0?'START':locked?'DONE':'+1';
   $('tapSub').textContent=n===0?'tap when first piece is done':locked?'tap “New sample” to go again':(target-n)+' to go';
   $('tap').classList.toggle('done',locked);
-  $('status').textContent=n===0?'Tap the button when the first piece is done to start the timer.':locked?'Sample complete — '+target+' pieces in '+fmtT(taps[n-1]-taps[0])+'.':'Timing… '+(target-n)+' more piece'+(target-n===1?'':'s')+' to finish the sample.';
+  $('status').textContent=n===0?'Tap the button when the first piece is done to start the timer.':locked?'Sample complete — '+target+' taps in '+fmtT(taps[n-1]-taps[0])+'.':'Timing… '+(target-n)+' more tap'+(target-n===1?'':'s')+' to finish the sample.';
   const r=rate(taps);
   $('resTitle').textContent=locked?'Throughput — sample '+hist.length:n>=2?'Running estimate (not final)':'Throughput';
   $('ppm').textContent=r?f1(r.ppm):'–';
   $('pph').textContent=r?Math.round(r.pph).toLocaleString():'–';
-  $('cycle').textContent=r?'Average cycle time '+r.cycle.toFixed(1)+' s per piece.':'Average cycle time appears after the second tap.';
+  $('cycle').textContent=r?'Average cycle time '+r.cycle.toFixed(1)+' s per tap.':'Average cycle time appears after the second tap.';
   $('undo').disabled=!n;
   tick();
   renderHist();
@@ -147,9 +153,9 @@ function render(){
 
 function renderHist(){
   if(!hist.length){$('hist').innerHTML='<li class="empty" style="display:block;background:none;border:0;padding:0">None yet — finish a sample to see it here.</li>';return}
-  const rows=hist.map((h,i)=>`<li><em>#${i+1}</em><span><strong>${f1(h.ppm)}</strong> ppm · ${Math.round(h.pph).toLocaleString()} pph</span><em>${h.n} pcs · ${fmtT(h.ms)}</em></li>`).reverse();
+  const rows=hist.map((h,i)=>`<li><em>#${i+1}</em><span><strong>${f1(h.ppm)}</strong> ppm · ${Math.round(h.pph).toLocaleString()} pph</span><em>${h.n} taps${(h.m||1)!==1?' ×'+h.m:''} · ${fmtT(h.ms)}</em></li>`).reverse();
   if(hist.length>1){
-    const tp=hist.reduce((a,h)=>a+(h.n-1),0),tm=hist.reduce((a,h)=>a+h.ms,0),ppm=tp/(tm/60000);
+    const tp=hist.reduce((a,h)=>a+(h.n-1)*(h.m||1),0),tm=hist.reduce((a,h)=>a+h.ms,0),ppm=tp/(tm/60000);
     rows.unshift(`<li class="avg"><em>All</em><span><strong>${f1(ppm)}</strong> ppm · ${Math.round(ppm*60).toLocaleString()} pph</span><em>${hist.length} samples</em></li>`);
   }
   $('hist').innerHTML=rows.join('');
@@ -162,7 +168,7 @@ function press(){
   if(taps.length>=target){
     locked=true;clearInterval(timer);
     const r=rate(taps);
-    hist.push({n:taps.length,ms:r.ms,ppm:r.ppm,pph:r.pph,at:Date.now()});save();
+    hist.push({n:taps.length,ms:r.ms,ppm:r.ppm,pph:r.pph,m:M(),at:Date.now()});save();
     vib([80,60,80,60,200]);
   }else vib(25);
   render();
@@ -196,14 +202,19 @@ $('target').addEventListener('change',e=>{
   target=v;e.target.value=v;save();
   if(!locked&&taps.length>=target&&taps.length>=2){
     locked=true;clearInterval(timer);
-    const r=rate(taps);hist.push({n:taps.length,ms:r.ms,ppm:r.ppm,pph:r.pph,at:Date.now()});save();
+    const r=rate(taps);hist.push({n:taps.length,ms:r.ms,ppm:r.ppm,pph:r.pph,m:M(),at:Date.now()});save();
   }
   render();
 });
 
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&taps.length&&!locked)keepAwake()});
 
-load();$('target').value=target;render();
+$('mult').addEventListener('input',e=>{
+  const v=parseFloat(e.target.value);mult=v>0?v:0;
+  if(locked&&hist.length){const h=hist[hist.length-1],r=rate(taps);if(r){h.ppm=r.ppm;h.pph=r.pph;h.m=M()}}
+  save();render();
+});
+load();$('target').value=target;$('mult').value=mult||'';render();
 }
 </script>
 </body>
