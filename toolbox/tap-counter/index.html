@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tap counter · DFG Tools</title>
+<meta name="description" content="Tap a button for each piece made; after a set number it shows pieces per minute and per hour.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4ef,#111315);--ink:light-dark(#121416,#f1f1ea);--mute:light-dark(#5b6066,#a3a8ad);--card:light-dark(#ffffff,#1c1f22);--line:light-dark(#dcdcd4,#2c3034);--acc:#ffb400;--accInk:#121416;--go:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;touch-action:manipulation;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+nav.crumb{font-size:14px}nav.crumb a{color:var(--mute);text-decoration:none;font-weight:600}
+main{max-width:520px;margin:0 auto;padding:16px 16px 32px;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:22px;font-weight:800;line-height:1.1;margin:0}
+.tgt{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}
+.tgt input{width:72px;height:44px;font-size:16px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--card)}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.stat b{display:block;font-size:40px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mute)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+</style>
+<main>
+<nav class="crumb"><a href="../../">DFG.io</a> / <a href="../">Tools</a></nav>
+<header>
+  <h1>Tap counter</h1>
+  <label class="tgt" for="target">Sample of <input id="target" type="number" inputmode="numeric" min="2" max="9999" value="30"> pcs</label>
+</header>
+
+<div class="stats">
+  <div class="stat"><span>Count</span><b id="count">0</b></div>
+  <div class="stat"><span>Elapsed</span><b id="elapsed">0:00</b></div>
+</div>
+<div class="bar"><i id="prog"></i></div>
+<div id="status" style="font-size:14px;color:var(--mute);margin-top:-6px">Tap the button when the first piece is done to start the timer.</div>
+
+<style>
+#tap{width:100%;aspect-ratio:1/0.78;max-height:46vh;border:0;border-radius:28px;background:var(--acc);color:var(--accInk);font-size:44px;font-weight:800;letter-spacing:.5px;box-shadow:0 8px 0 #c98d00;transition:transform .05s,box-shadow .05s;user-select:none;-webkit-user-select:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+#tap small{font-size:16px;font-weight:600;opacity:.75}
+#tap.down{transform:translateY(6px);box-shadow:0 2px 0 #c98d00}
+#tap.done{background:var(--go);color:#fff;box-shadow:0 8px 0 #00703f}
+#tap.done.down{box-shadow:0 2px 0 #00703f}
+</style>
+<button id="tap" type="button" aria-label="Count one piece"><span id="tapLbl">START</span><small id="tapSub">tap per piece</small></button>
+
+<style>
+.res{background:var(--ink);color:var(--bg);border-radius:18px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px}
+.res h2{grid-column:1/-1;margin:0 0 4px;font-size:14px;font-weight:600;opacity:.8}
+.res b{display:block;font-size:44px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;color:var(--acc)}
+.res span{font-size:14px;opacity:.85}
+.res p{grid-column:1/-1;margin:6px 0 0;font-size:13px;opacity:.75}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
+.row button{height:48px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+</style>
+<section class="res" aria-live="polite">
+  <h2 id="resTitle">Throughput</h2>
+  <div><b id="ppm">–</b><span>pieces / min (ppm)</span></div>
+  <div><b id="pph">–</b><span>pieces / hour (pph)</span></div>
+  <p id="cycle">Average cycle time appears after the second tap.</p>
+</section>
+
+<div class="row">
+  <button id="undo" type="button">Undo</button>
+  <button id="next" type="button">New sample</button>
+  <button id="reset" type="button">Reset all</button>
+</div>
+
+<style>
+.hist h3{font-size:16px;margin:8px 0 6px}
+.hist ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.hist li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:baseline;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-variant-numeric:tabular-nums}
+.hist li em{font-style:normal;color:var(--mute);font-size:13px}
+.hist li strong{font-size:18px}
+.hist .avg{background:var(--acc);color:var(--accInk);border-color:transparent}
+.hist .avg em{color:inherit;opacity:.75}
+.empty{color:var(--mute);font-size:14px}
+</style>
+<section class="hist">
+  <h3>Completed samples</h3>
+  <ol id="hist"></ol>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='tp-counter-v1';
+let taps=[],hist=[],target=30,locked=false,timer=null,wake=null;
+
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if(s.target)target=s.target;if(Array.isArray(s.hist))hist=s.hist}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({target,hist}))}catch(e){}}
+
+const fmtT=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')};
+const f1=n=>n>=100?Math.round(n).toLocaleString():n.toFixed(n>=10?1:2);
+
+// Rate from first tap to last tap: (n-1) intervals over that time
+function rate(list){
+  if(list.length<2)return null;
+  const ms=list[list.length-1]-list[0];if(ms<=0)return null;
+  const ppm=(list.length-1)/(ms/60000);
+  return {ppm,pph:ppm*60,cycle:ms/1000/(list.length-1),ms};
+}
+
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+async function keepAwake(){try{if('wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch(e){}}
+
+function tick(){
+  const n=taps.length;
+  $('elapsed').textContent=n?fmtT((locked?taps[n-1]:Date.now())-taps[0]):'0:00';
+}
+
+function render(){
+  const n=taps.length;
+  $('count').textContent=n;
+  $('prog').style.width=Math.min(100,n/target*100)+'%';
+  $('tapLbl').textContent=n===0?'START':locked?'DONE':'+1';
+  $('tapSub').textContent=n===0?'tap when first piece is done':locked?'tap “New sample” to go again':(target-n)+' to go';
+  $('tap').classList.toggle('done',locked);
+  $('status').textContent=n===0?'Tap the button when the first piece is done to start the timer.':locked?'Sample complete — '+target+' pieces in '+fmtT(taps[n-1]-taps[0])+'.':'Timing… '+(target-n)+' more piece'+(target-n===1?'':'s')+' to finish the sample.';
+  const r=rate(taps);
+  $('resTitle').textContent=locked?'Throughput — sample '+hist.length:n>=2?'Running estimate (not final)':'Throughput';
+  $('ppm').textContent=r?f1(r.ppm):'–';
+  $('pph').textContent=r?Math.round(r.pph).toLocaleString():'–';
+  $('cycle').textContent=r?'Average cycle time '+r.cycle.toFixed(1)+' s per piece.':'Average cycle time appears after the second tap.';
+  $('undo').disabled=!n;
+  tick();
+  renderHist();
+}
+
+function renderHist(){
+  if(!hist.length){$('hist').innerHTML='<li class="empty" style="display:block;background:none;border:0;padding:0">None yet — finish a sample to see it here.</li>';return}
+  const rows=hist.map((h,i)=>`<li><em>#${i+1}</em><span><strong>${f1(h.ppm)}</strong> ppm · ${Math.round(h.pph).toLocaleString()} pph</span><em>${h.n} pcs · ${fmtT(h.ms)}</em></li>`).reverse();
+  if(hist.length>1){
+    const tp=hist.reduce((a,h)=>a+(h.n-1),0),tm=hist.reduce((a,h)=>a+h.ms,0),ppm=tp/(tm/60000);
+    rows.unshift(`<li class="avg"><em>All</em><span><strong>${f1(ppm)}</strong> ppm · ${Math.round(ppm*60).toLocaleString()} pph</span><em>${hist.length} samples</em></li>`);
+  }
+  $('hist').innerHTML=rows.join('');
+}
+
+function press(){
+  if(locked){vib(30);return}
+  taps.push(Date.now());
+  if(taps.length===1){keepAwake();clearInterval(timer);timer=setInterval(tick,250)}
+  if(taps.length>=target){
+    locked=true;clearInterval(timer);
+    const r=rate(taps);
+    hist.push({n:taps.length,ms:r.ms,ppm:r.ppm,pph:r.pph,at:Date.now()});save();
+    vib([80,60,80,60,200]);
+  }else vib(25);
+  render();
+}
+
+const tap=$('tap');
+tap.addEventListener('pointerdown',e=>{e.preventDefault();tap.classList.add('down');press()});
+['pointerup','pointerleave','pointercancel'].forEach(t=>tap.addEventListener(t,()=>tap.classList.remove('down')));
+tap.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();press()}});
+tap.addEventListener('click',e=>e.preventDefault());
+tap.addEventListener('contextmenu',e=>e.preventDefault());
+
+$('undo').addEventListener('click',()=>{
+  if(!taps.length)return;
+  if(locked){locked=false;hist.pop();save();timer=setInterval(tick,250)}
+  taps.pop();
+  if(!taps.length)clearInterval(timer);
+  render();
+});
+$('next').addEventListener('click',()=>{taps=[];locked=false;clearInterval(timer);render()});
+
+let armed=false,armT;
+$('reset').addEventListener('click',e=>{
+  if(!armed){armed=true;e.target.textContent='Tap again';armT=setTimeout(()=>{armed=false;e.target.textContent='Reset all'},2500);return}
+  clearTimeout(armT);armed=false;e.target.textContent='Reset all';
+  taps=[];hist=[];locked=false;clearInterval(timer);save();render();
+});
+
+$('target').addEventListener('change',e=>{
+  let v=parseInt(e.target.value,10);if(!(v>=2))v=2;if(v>9999)v=9999;
+  target=v;e.target.value=v;save();
+  if(!locked&&taps.length>=target&&taps.length>=2){
+    locked=true;clearInterval(timer);
+    const r=rate(taps);hist.push({n:taps.length,ms:r.ms,ppm:r.ppm,pph:r.pph,at:Date.now()});save();
+  }
+  render();
+});
+
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&taps.length&&!locked)keepAwake()});
+
+load();$('target').value=target;render();
+}
+</script>
+</body>
+</html>

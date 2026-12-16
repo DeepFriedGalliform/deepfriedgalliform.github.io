@@ -26,6 +26,7 @@ scripts). Each tool is one self-contained page.
 - `toolbox/index.html`: DFG Tools, a card for each tool
 - `toolbox/vision-throughput/index.html`: counts products or robot cycles from the camera or a video and
   shows pieces per minute and per hour. Live camera mode needs HTTPS, which Pages gives.
+- `toolbox/tap-counter/index.html`: tap once per piece; after a set number it shows pieces per minute and per hour
 
 To add a tool, make `toolbox/<name>/index.html` and add a card for it on `toolbox/index.html`.
 
