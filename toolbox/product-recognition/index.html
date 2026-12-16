@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Product recognition · DFG Tools</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="96x96" href="/icons/favicon-96.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<meta name="description" content="Teach your phone your products with the camera or a photo, then it recognises them live and warns you if the wrong one is on the line.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4ef,#111315);--ink:light-dark(#121416,#f1f1ea);--mute:light-dark(#5b6066,#a3a8ad);--card:light-dark(#ffffff,#1c1f22);--line:light-dark(#dcdcd4,#2c3034);--acc:#ffb400;--accInk:#121416;--red:#e6261f;--go:#00a05a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,label.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;text-align:center;line-height:1.15;user-select:none;-webkit-user-select:none}
+.btn:disabled{opacity:.45}
+.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.bad{color:var(--red)}
+main{max-width:640px;margin:0 auto;padding:14px 14px 40px;display:flex;flex-direction:column;gap:12px}
+h2{font-size:18px;margin:4px 0 0}
+.hint{font-size:13px;color:var(--mute);margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header nav{font-size:14px;margin-bottom:6px}header nav a{color:var(--mute);text-decoration:none;font-weight:600}
+header h1{font-size:26px;font-weight:800;line-height:1.05;margin:0}
+header p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+#model{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);margin-top:8px}
+#model i{width:8px;height:8px;border-radius:50%;background:var(--acc)}
+#model.ok i{background:var(--go)}#model.basic i{background:var(--mute)}
+</style>
+<header>
+  <nav><a href="../../">DFG.io</a> / <a href="../">Tools</a></nav>
+  <h1>Product recognition</h1>
+  <p>Teach it each product with the camera or a photo, then point the camera at the line. It tells you which product it sees.</p>
+  <span id="model"><i></i><span id="modelT">Loading AI model…</span></span>
+</header>
+
+<style>
+#stage{position:relative;width:100%;aspect-ratio:3/4;max-height:58vh;margin:0 auto;background:#000;border-radius:16px;overflow:hidden}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#stage video{object-fit:cover}
+#camOff{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;color:#f1f1ea;background:repeating-linear-gradient(135deg,#1a1c1e 0 22px,#141618 22px 44px)}
+#camOff p{margin:0;max-width:30ch;font-size:15px}
+#camMsg{color:#ffb4ae;font-weight:600}
+#res{position:absolute;left:10px;right:10px;bottom:10px;border-radius:14px;padding:10px 14px;background:rgba(18,20,22,.82);color:#f1f1ea;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#res b{font-size:26px;font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+#res span{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#res.ok{background:rgba(0,160,90,.92)}#res.wrong{background:rgba(230,38,31,.94)}
+.zone{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.zone input{width:100%;height:36px;accent-color:var(--acc)}
+</style>
+<div id="stage">
+  <video id="vid" playsinline muted autoplay></video>
+  <canvas id="ov" aria-hidden="true"></canvas>
+  <div id="res" hidden><b id="resName">–</b><span id="resConf"></span></div>
+  <div id="camOff">
+    <p>The camera looks at the square in the middle of the picture. Fill it with the product.</p>
+    <button class="btn pri" id="camBtn" type="button">Start camera</button>
+    <p id="camMsg" hidden></p>
+  </div>
+</div>
+<label class="zone" for="zoneSz">Square size<input id="zoneSz" type="range" min="30" max="100" value="70"></label>
+
+<style>
+.tabs{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.tabs button{border:0;background:none;min-height:48px;font-weight:700;font-size:17px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+</style>
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" id="tTeach" aria-selected="true" aria-controls="pTeach">Teach</button>
+  <button type="button" role="tab" id="tCheck" aria-selected="false" aria-controls="pCheck">Check</button>
+</div>
+
+<style>
+.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.add input{min-height:46px;border-radius:12px;border:2px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+#plist{display:flex;flex-direction:column;gap:8px;list-style:none;margin:0;padding:0}
+#plist li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:8px;cursor:pointer}
+#plist li[aria-selected=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+#plist img,#plist .ph{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--line);display:block}
+#plist b{display:block;overflow-wrap:anywhere}
+#plist small{color:var(--mute)}
+.selbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.selbox h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+#hold{min-height:72px;font-size:20px;font-weight:800;touch-action:none}
+#hold.on{background:var(--red);border-color:var(--red);color:#fff}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.thumbs{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px}
+.thumbs img{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none}
+</style>
+<section id="pTeach" role="tabpanel" aria-labelledby="tTeach" style="display:flex;flex-direction:column;gap:10px">
+  <form class="add" id="addF"><input id="addN" placeholder="New product name, e.g. Bracket 40mm" aria-label="New product name" maxlength="60"><button class="btn pri" type="submit">Add</button></form>
+  <ul id="plist"></ul>
+  <div class="selbox" id="selBox" hidden>
+    <h3 id="selName"></h3>
+    <button class="btn pri" id="hold" type="button">Hold to teach</button>
+    <p class="hint">Keep holding while you slowly turn the product, or move the phone a little, to capture it from several angles. Three to five seconds is plenty.</p>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="row3">
+      <label class="btn" for="photo">Add from photo<input id="photo" type="file" accept="image/*" multiple hidden></label>
+      <button class="btn" id="undoS" type="button">Undo last</button>
+      <button class="btn" id="ren" type="button">Rename</button>
+    </div>
+    <div class="row3">
+      <button class="btn" id="clrS" type="button">Clear samples</button>
+      <button class="btn bad" id="delP" type="button" style="grid-column:span 2">Delete product</button>
+    </div>
+  </div>
+  <p class="hint">Also teach <b>Nothing / empty</b>: hold the button while the camera sees the empty line or background. Then it can tell you when no product is there, instead of guessing.</p>
+</section>
+
+<style>
+.chk{display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.fld select{min-height:46px;border-radius:12px;border:2px solid var(--line);background:var(--card);padding:0 10px;font-size:16px;width:100%}
+.fld input[type=range]{width:100%;height:36px;accent-color:var(--acc)}
+#bars{display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+#bars div{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px}
+#bars span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bars i{display:block;height:14px;border-radius:4px;background:var(--acc);transition:width .2s}
+#bars em{font-style:normal;text-align:end;font-variant-numeric:tabular-nums}
+#log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px}
+#log li{display:grid;grid-template-columns:5em minmax(0,1fr);gap:8px;padding:6px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+#log li.w{border-color:var(--red);color:var(--red);font-weight:600}
+#log time{color:var(--mute);font-variant-numeric:tabular-nums}
+</style>
+<section id="pCheck" class="chk" role="tabpanel" aria-labelledby="tCheck" hidden>
+  <div class="fld"><label for="expect">Expected product</label><select id="expect"><option value="">Any (just show what it sees)</option></select></div>
+  <div class="fld"><label for="minc">Sure enough at <output id="mincO">60%</output></label><input id="minc" type="range" min="35" max="95" value="60"></div>
+  <div class="fld"><label for="alarm">Wrong-product alarm</label><select id="alarm"><option value="both">Sound and vibrate</option><option value="vib">Vibrate only</option><option value="off">Off</option></select></div>
+  <label class="btn" for="chkPhoto">Check a photo instead<input id="chkPhoto" type="file" accept="image/*" hidden></label>
+  <h2>How sure it is</h2>
+  <div id="bars"><p class="hint">Teach at least two products (one can be Nothing / empty) to start checking.</p></div>
+  <h2>What it has seen</h2>
+  <p class="hint">A new line each time the product changes and stays steady for about half a second.</p>
+  <ul id="log"></ul>
+</section>
+
+<style>
+.data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px}
+summary{font-weight:700;cursor:pointer;min-height:28px}
+details ol{padding-inline-start:1.2em;margin:8px 0 0}details li{margin-bottom:6px}
+#msg{font-size:14px;min-height:1.4em;margin:0}#msg.warn{color:var(--red);font-weight:600}
+</style>
+<h2>Your products</h2>
+<div class="data">
+  <button class="btn" id="exp" type="button">Export</button>
+  <label class="btn" for="imp">Import<input id="imp" type="file" accept=".json,application/json" hidden></label>
+  <button class="btn bad" id="wipe" type="button">Delete all</button>
+</div>
+<p class="hint">Products are saved on this phone only. Export creates a file you can import on another phone. Nothing is uploaded.</p>
+<p id="msg" role="status"></p>
+<details>
+  <summary>Tips for good results</summary>
+  <ol>
+    <li>Teach in place, on the real line with its normal lighting. Products taught on a desk may not be recognised on the line.</li>
+    <li>Make the square just big enough for one product, with as little background as possible.</li>
+    <li>Give every product about the same number of samples, from the angles it will really be seen at.</li>
+    <li>If two products keep getting mixed up, add more samples of both, from the side where they look most different.</li>
+    <li>It tells products apart by shape and colour. It's not reliable for packs that differ only in small print, such as 500 g and 750 g versions of the same pack. Use a barcode scan for those.</li>
+    <li>“AI model” mode is much better than “basic matching”. Basic matching is used only if the AI model can't download, e.g. with no internet.</li>
+  </ol>
+</details>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const video=$('vid'),ov=$('ov'),octx=ov.getContext('2d');
+const SZ=224,cap=document.createElement('canvas');cap.width=cap.height=SZ;const cctx=cap.getContext('2d',{willReadFrequently:true});
+const sm=document.createElement('canvas');sm.width=sm.height=32;const sctx=sm.getContext('2d',{willReadFrequently:true});
+const MAXS=60;
+let model=null,mode='loading',products=[],sel=null,tab='teach',stream=null,looping=false,busy=false;
+let smooth={},stableId=null,stableSince=0,lastLogged=null,lastAlarm=0,audio=null,holdT=null,holdN=0;
+let S={zone:70,expect:'',minc:60,alarm:'both'};
+try{Object.assign(S,JSON.parse(localStorage.getItem('dfg-recog-set')||'{}'))}catch(e){}
+const saveS=()=>{try{localStorage.setItem('dfg-recog-set',JSON.stringify(S))}catch(e){}};
+const msg=(t,w)=>{$('msg').textContent=t;$('msg').className=w?'warn':''};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- storage (IndexedDB) ---------- */
+let dbp=null;
+function db(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('dfg-recog',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+async function put(p){try{const d=await db();await new Promise((res,rej)=>{const t=d.transaction('p','readwrite');t.objectStore('p').put({id:p.id,name:p.name,imgs:p.imgs,at:p.at});t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){msg('Couldn’t save on this phone. It will work until you close the page.',true)}}
+async function del(id){try{const d=await db();await new Promise(res=>{const t=d.transaction('p','readwrite');t.objectStore('p').delete(id);t.oncomplete=res;t.onerror=res})}catch(e){}}
+async function all(){try{const d=await db();return await new Promise(res=>{const t=d.transaction('p').objectStore('p').getAll();t.onsuccess=()=>res(t.result||[]);t.onerror=()=>res([])})}catch(e){return[]}}
+
+/* ---------- features ---------- */
+function norm(v){let s=0;for(let i=0;i<v.length;i++)s+=v[i]*v[i];s=Math.sqrt(s)||1;for(let i=0;i<v.length;i++)v[i]/=s;return v}
+function basicFeat(){
+  sctx.drawImage(cap,0,0,32,32);const d=sctx.getImageData(0,0,32,32).data;
+  const hist=new Float32Array(96),g=new Float32Array(1024),grad=new Float32Array(256);
+  for(let i=0,j=0;j<1024;i+=4,j++){
+    const r=d[i]/255,gg=d[i+1]/255,b=d[i+2]/255,mx=Math.max(r,gg,b),mn=Math.min(r,gg,b),c=mx-mn;
+    let h=0;if(c>1e-6){h=mx===r?((gg-b)/c)%6:mx===gg?(b-r)/c+2:(r-gg)/c+4;h=(h+6)%6/6}
+    const s=mx?c/mx:0,hb=Math.min(7,h*8|0),sb=Math.min(2,s*3|0),vb=Math.min(3,mx*4|0);
+    hist[(hb*3+sb)*4+vb]+=1;g[j]=(r*.3+gg*.59+b*.11);
+  }
+  for(let y=0;y<32;y+=2)for(let x=0;x<32;x+=2){let m=0;for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){const X=x+dx,Y=y+dy,gx=g[Y*32+Math.min(31,X+1)]-g[Y*32+Math.max(0,X-1)],gy=g[Math.min(31,Y+1)*32+X]-g[Math.max(0,Y-1)*32+X];m+=Math.hypot(gx,gy)}grad[(y/2)*16+x/2]=m}
+  const lum=new Float32Array(64);for(let y=0;y<32;y++)for(let x=0;x<32;x++)lum[(y>>2)*8+(x>>2)]+=g[y*32+x];
+  let mean=0;for(const v of lum)mean+=v;mean/=64;for(let i=0;i<64;i++)lum[i]-=mean;
+  norm(hist);norm(grad);norm(lum);
+  const out=new Float32Array(416);out.set(hist,0);for(let i=0;i<256;i++)out[96+i]=grad[i]*.8;for(let i=0;i<64;i++)out[352+i]=lum[i]*.6;
+  return norm(out);
+}
+async function embed(){
+  if(model){const t=tf.tidy(()=>model.infer(cap,true));const a=await t.data();t.dispose();return norm(Float32Array.from(a))}
+  return basicFeat();
+}
+function cropFrom(src,w,h,zone){const s=Math.min(w,h)*zone,x=(w-s)/2,y=(h-s)/2;cctx.drawImage(src,x,y,s,s,0,0,SZ,SZ)}
+function loadImg(url){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url})}
+async function embedURL(url){const i=await loadImg(url);cctx.drawImage(i,0,0,SZ,SZ);return embed()}
+async function rebuild(){
+  const n=products.reduce((a,p)=>a+p.imgs.length,0);let k=0;
+  for(const p of products){p.emb=[];for(const u of p.imgs){try{p.emb.push(await embedURL(u))}catch(e){}k++;if(k%5===0){msg('Preparing samples… '+k+' of '+n)}}}
+  if(n)msg('');
+}
+
+/* ---------- classify ---------- */
+function classify(e){
+  const ready=products.filter(p=>p.emb&&p.emb.length);if(ready.length<2)return null;
+  const sc=ready.map(p=>{const s=p.emb.map(v=>{let d=0;for(let i=0;i<v.length;i++)d+=v[i]*e[i];return d}).sort((a,b)=>b-a);const k=Math.min(3,s.length);let m=0;for(let i=0;i<k;i++)m+=s[i];return{p,s:m/k}});
+  const T=model?30:60,mx=Math.max(...sc.map(x=>x.s));let z=0;for(const x of sc){x.e=Math.exp((x.s-mx)*T);z+=x.e}
+  return sc.map(x=>({id:x.p.id,name:x.p.name,prob:x.e/z,sim:x.s})).sort((a,b)=>b.prob-a.prob);
+}
+
+/* ---------- model ---------- */
+async function initModel(){
+  try{
+    if(!window.tf||!window.mobilenet)throw new Error('no lib');
+    model=await Promise.race([mobilenet.load({version:2,alpha:1.0}),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),45000))]);
+    tf.tidy(()=>model.infer(tf.zeros([SZ,SZ,3]),true));
+    mode='ai';$('model').className='ok';$('modelT').textContent='AI model ready';
+  }catch(e){model=null;mode='basic';$('model').className='basic';$('modelT').textContent='Basic matching (AI model couldn’t load)'}
+}
+
+/* ---------- camera ---------- */
+$('camBtn').addEventListener('click',async()=>{
+  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+  const m=$('camMsg');m.hidden=true;
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){m.textContent='The camera only works when this page is opened from its https address. You can still teach and check with photos.';m.hidden=false;return}
+  try{
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false})}
+    catch(e){if(e&&e.name==='OverconstrainedError')stream=await navigator.mediaDevices.getUserMedia({video:true});else throw e}
+  }catch(e){const n=e&&e.name;m.textContent=n==='NotAllowedError'?'Camera permission was refused. Allow the camera for this site in your browser settings, then reload.':n==='NotFoundError'?'No camera was found.':n==='NotReadableError'?'Another app is using the camera.':'The camera couldn’t start.';m.hidden=false;return}
+  video.srcObject=stream;try{await video.play()}catch(e){}
+  $('camOff').hidden=true;$('res').hidden=false;
+  if(!looping){looping=true;loop()}
+});
+function drawOv(){
+  const d=devicePixelRatio||1,w=ov.clientWidth,h=ov.clientHeight;if(ov.width!==Math.round(w*d)){ov.width=Math.round(w*d);ov.height=Math.round(h*d)}
+  octx.setTransform(d,0,0,d,0,0);octx.clearRect(0,0,w,h);
+  const s=Math.min(w,h)*S.zone/100,x=(w-s)/2,y=(h-s)/2;
+  octx.fillStyle='rgba(0,0,0,.35)';octx.fillRect(0,0,w,h);octx.clearRect(x,y,s,s);
+  octx.strokeStyle=holdT?'#e6261f':'#ffb400';octx.lineWidth=3;octx.strokeRect(x,y,s,s);
+}
+// the video is shown with object-fit:cover; crop the matching square from the real frame
+function grabLive(){
+  const vw=video.videoWidth,vh=video.videoHeight,cw=ov.clientWidth,ch=ov.clientHeight;if(!vw||!cw)return false;
+  const sc=Math.max(cw/vw,ch/vh),s=Math.min(cw,ch)*S.zone/100/sc;
+  cctx.drawImage(video,(vw-s)/2,(vh-s)/2,s,s,0,0,SZ,SZ);return true;
+}
+async function loop(){
+  if(!stream)return;drawOv();
+  if(!busy&&mode!=='loading'&&!holdT&&grabLive()){busy=true;try{show(classify(await embed()),true)}catch(e){}busy=false}
+  setTimeout(()=>requestAnimationFrame(loop),model?90:60);
+}
+
+/* ---------- results ---------- */
+function show(r,live){
+  const box=$('res');
+  if(!r){$('resName').textContent=products.length<2?'Teach 2+ products':'Add samples';$('resConf').textContent='';box.className='';renderBars(null);return}
+  for(const x of r)smooth[x.id]=live?(smooth[x.id]??x.prob)*.55+x.prob*.45:x.prob;
+  const list=r.map(x=>({...x,p:smooth[x.id]})).sort((a,b)=>b.p-a.p),top=list[0];
+  const sure=top.p*100>=S.minc,name=sure?top.name:'Not sure';
+  $('resName').textContent=name;$('resConf').textContent=Math.round(top.p*100)+'%';
+  let cls='';
+  if(tab==='check'&&S.expect&&sure){const exp=products.find(p=>p.id===S.expect);const isEmpty=/^(nothing|empty)/i.test(top.name);
+    if(top.id===S.expect)cls='ok';else if(!isEmpty){cls='wrong';$('resName').textContent='WRONG: '+top.name;if(live)alarm()}
+    if(exp&&cls==='ok')$('resName').textContent='OK: '+top.name}
+  box.className=cls;renderBars(list,!live);
+  if(live){const id=sure?top.id:'?';const now=performance.now();if(id!==stableId){stableId=id;stableSince=now}else if(now-stableSince>500&&id!==lastLogged){lastLogged=id;logIt(sure?top.name:'Not sure',cls==='wrong')}}
+}
+let lastBars=0;
+function renderBars(list,force){
+  if(tab!=='check')return;const now=performance.now();if(list&&!force&&now-lastBars<250)return;lastBars=now;
+  $('bars').innerHTML=list?list.map(x=>`<div><span>${esc(x.name)}</span><i style="width:${Math.max(1,x.p*100).toFixed(0)}%"></i><em>${Math.round(x.p*100)}%</em></div>`).join(''):'<p class="hint">Teach at least two products (one can be Nothing / empty) to start checking.</p>';
+}
+function logIt(name,w){
+  const li=document.createElement('li');if(w)li.className='w';
+  const t=document.createElement('time');t.textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const s=document.createElement('span');s.textContent=(w?'Wrong: ':'')+name;li.append(t,s);
+  const L=$('log');L.prepend(li);while(L.children.length>30)L.lastChild.remove();
+}
+function alarm(){
+  const now=Date.now();if(now-lastAlarm<1500||S.alarm==='off')return;lastAlarm=now;
+  try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+  if(S.alarm==='both'&&audio){try{const o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.35)}catch(e){}}
+}
+
+/* ---------- teaching ---------- */
+async function addSample(){const url=cap.toDataURL('image/jpeg',.8);const e=await embed();const p=cur();if(!p)return;if(p.imgs.length>=MAXS){p.imgs.shift();p.emb.shift()}p.imgs.push(url);p.emb.push(e)}
+const cur=()=>products.find(p=>p.id===sel);
+const hold=$('hold');
+function startHold(e){
+  e.preventDefault();if(!cur())return;
+  if(!stream){msg('Start the camera first, or use Add from photo.',true);return}
+  if(mode==='loading'){msg('Wait a moment for the AI model to finish loading.',true);return}
+  hold.classList.add('on');hold.textContent='Capturing… 0';holdN=0;
+  const tick=async()=>{if(!holdT)return;if(holdN<40&&!busy&&grabLive()){busy=true;try{await addSample();holdN++;hold.textContent='Capturing… '+holdN}catch(e){}busy=false}if(holdT)holdT=setTimeout(tick,150)};
+  holdT=setTimeout(tick,0);
+}
+async function endHold(){if(!holdT)return;clearTimeout(holdT);holdT=null;hold.classList.remove('on');hold.textContent='Hold to teach';const p=cur();if(p&&holdN){await put(p);msg('Added '+holdN+' samples to '+p.name+'.')}renderList()}
+hold.addEventListener('pointerdown',startHold);['pointerup','pointercancel','pointerleave'].forEach(t=>hold.addEventListener(t,endHold));
+hold.addEventListener('contextmenu',e=>e.preventDefault());
+
+$('photo').addEventListener('change',async e=>{
+  const p=cur();const files=[...e.target.files];e.target.value='';if(!p||!files.length)return;
+  if(mode==='loading'){msg('Wait a moment for the AI model to finish loading.',true);return}
+  let n=0;
+  for(const f of files){
+    let img;try{img=await loadImg(URL.createObjectURL(f))}catch(err){msg('Couldn’t open that photo.',true);continue}
+    const W=img.naturalWidth,H=img.naturalHeight;
+    // one photo -> several slightly different samples, so a single picture still teaches well
+    const zs=files.length>1?[S.zone/100]:[S.zone/100,S.zone/100*.88,Math.min(1,S.zone/100*1.12),S.zone/100*.94];
+    for(const z of zs){
+      for(const b of (files.length>1?[1]:[1,.85,1.15])){
+        cropFrom(img,W,H,z);
+        if(b!==1){const d=cctx.getImageData(0,0,SZ,SZ),a=d.data;for(let i=0;i<a.length;i+=4){a[i]=Math.min(255,a[i]*b);a[i+1]=Math.min(255,a[i+1]*b);a[i+2]=Math.min(255,a[i+2]*b)}cctx.putImageData(d,0,0)}
+        await addSample();n++;
+      }
+    }
+    URL.revokeObjectURL(img.src);
+  }
+  await put(p);renderList();msg('Added '+n+' samples to '+p.name+' from '+files.length+' photo'+(files.length>1?'s':'')+'. The middle '+S.zone+'% square of the photo was used.');
+});
+$('undoS').addEventListener('click',async()=>{const p=cur();if(!p||!p.imgs.length)return;const k=Math.min(10,p.imgs.length);p.imgs.splice(-k);p.emb.splice(-k);await put(p);renderList();msg('Removed the last '+k+' samples.')});
+$('clrS').addEventListener('click',async e=>{const p=cur();if(!p)return;if(!confirmTap(e.target,'Tap again to clear'))return;p.imgs=[];p.emb=[];await put(p);renderList()});
+$('delP').addEventListener('click',async e=>{const p=cur();if(!p)return;if(!confirmTap(e.target,'Tap again to delete'))return;products=products.filter(x=>x!==p);await del(p.id);if(S.expect===p.id){S.expect='';saveS()}sel=products[0]?.id||null;renderList()});
+$('ren').addEventListener('click',()=>{const p=cur();if(!p)return;const f=$('addF'),i=$('addN');i.value=p.name;i.focus();f.dataset.rename=p.id;f.querySelector('button').textContent='Save';});
+function confirmTap(b,t){if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.orig;return true}b.dataset.orig=b.textContent;b.dataset.armed=1;b.textContent=t;setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.orig}},2500);return false}
+
+$('addF').addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target,name=$('addN').value.trim();if(!name)return;
+  if(f.dataset.rename){const p=products.find(x=>x.id===f.dataset.rename);delete f.dataset.rename;f.querySelector('button').textContent='Add';if(p){p.name=name;await put(p)}}
+  else{const p={id:uid(),name,imgs:[],emb:[],at:Date.now()};products.push(p);sel=p.id;await put(p);msg('Now hold “Hold to teach” with '+name+' in the square.')}
+  $('addN').value='';renderList();
+});
+
+function renderList(){
+  const L=$('plist');
+  L.innerHTML=products.map(p=>`<li role="option" tabindex="0" data-id="${esc(p.id)}" aria-selected="${p.id===sel}">${p.imgs.length?`<img alt="" src="${p.imgs[p.imgs.length-1]}">`:'<span class="ph"></span>'}<span><b>${esc(p.name)}</b><small>${p.imgs.length} sample${p.imgs.length===1?'':'s'}${p.imgs.length&&p.imgs.length<10?' · add more':''}</small></span></li>`).join('');
+  const p=cur();$('selBox').hidden=!p;
+  if(p){$('selName').textContent=p.name;$('thumbs').innerHTML=p.imgs.slice(-24).reverse().map(u=>`<img alt="" src="${u}">`).join('')}
+  const ex=$('expect');ex.innerHTML='<option value="">Any (just show what it sees)</option>'+products.filter(p=>!/^(nothing|empty)/i.test(p.name)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');ex.value=products.some(p=>p.id===S.expect)?S.expect:'';
+  smooth={};
+}
+$('plist').addEventListener('click',e=>{const li=e.target.closest('li');if(li){sel=li.dataset.id;renderList()}});
+$('plist').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li');if(li){e.preventDefault();sel=li.dataset.id;renderList()}}});
+
+/* ---------- check settings ---------- */
+function setTab(t){tab=t;$('tTeach').setAttribute('aria-selected',t==='teach');$('tCheck').setAttribute('aria-selected',t==='check');$('pTeach').hidden=t!=='teach';$('pTeach').style.display=t==='teach'?'flex':'none';$('pCheck').hidden=t!=='check';if(t==='check'){lastBars=0;renderBars(null)}}
+$('tTeach').addEventListener('click',()=>setTab('teach'));$('tCheck').addEventListener('click',()=>setTab('check'));
+$('expect').addEventListener('change',e=>{S.expect=e.target.value;saveS()});
+$('minc').addEventListener('input',e=>{S.minc=+e.target.value;$('mincO').textContent=S.minc+'%';saveS()});
+$('alarm').addEventListener('change',e=>{S.alarm=e.target.value;saveS()});
+$('zoneSz').addEventListener('input',e=>{S.zone=+e.target.value;saveS();drawOv()});
+$('chkPhoto').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(mode==='loading'){msg('Wait a moment for the AI model to finish loading.',true);return}
+  const img=await loadImg(URL.createObjectURL(f));cropFrom(img,img.naturalWidth,img.naturalHeight,S.zone/100);URL.revokeObjectURL(img.src);
+  const r=classify(await embed());$('res').hidden=false;show(r,false);
+  if(r){const top=r[0];logIt((top.prob*100>=S.minc?top.name:'Not sure')+' (photo)',$('res').className==='wrong')}
+  msg(r?'Photo checked: see the result on the picture above.':'Teach at least two products first.',!r);
+});
+
+/* ---------- export / import ---------- */
+$('exp').addEventListener('click',()=>{
+  if(!products.length){msg('Nothing to export yet.',true);return}
+  const data=JSON.stringify({app:'dfg-product-recognition',v:1,products:products.map(p=>({name:p.name,imgs:p.imgs}))});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download='dfg-products-'+new Date().toLocaleDateString('en-CA')+'.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+  msg('Exported '+products.length+' products.');
+});
+$('imp').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());if(d.app!=='dfg-product-recognition'||!Array.isArray(d.products))throw 0;
+    let n=0;for(const q of d.products){if(typeof q.name!=='string'||!Array.isArray(q.imgs))continue;const imgs=q.imgs.filter(u=>typeof u==='string'&&u.startsWith('data:image/')).slice(-MAXS);
+      const ex=products.find(p=>p.name===q.name);const p=ex||{id:uid(),name:q.name.slice(0,60),imgs:[],emb:[],at:Date.now()};if(!ex)products.push(p);
+      for(const u of imgs){p.imgs.push(u);try{p.emb.push(await embedURL(u))}catch(err){p.imgs.pop()}}
+      p.imgs=p.imgs.slice(-MAXS);p.emb=p.emb.slice(-MAXS);await put(p);n++}
+    sel=products[0]?.id||null;renderList();msg('Imported '+n+' products.');
+  }catch(err){msg('That file isn’t a product export from this tool.',true)}
+});
+$('wipe').addEventListener('click',async e=>{if(!confirmTap(e.target,'Tap again'))return;for(const p of products)await del(p.id);products=[];sel=null;S.expect='';saveS();renderList();msg('All products deleted.')});
+
+/* ---------- start ---------- */
+$('zoneSz').value=S.zone;$('minc').value=S.minc;$('mincO').textContent=S.minc+'%';$('alarm').value=S.alarm;
+(async()=>{
+  const stored=await all();
+  products=stored.sort((a,b)=>(a.at||0)-(b.at||0)).map(p=>({...p,emb:[]}));
+  if(!products.some(p=>/^(nothing|empty)/i.test(p.name))){const p={id:'empty',name:'Nothing / empty',imgs:[],emb:[],at:0};products.unshift(p);put(p)}
+  sel=products.find(p=>p.id!=='empty')?.id||products[0].id;renderList();
+  await initModel();await rebuild();renderList();
+})();
+new ResizeObserver(drawOv).observe(ov);
+}
+</script>
+</body>
+</html>
