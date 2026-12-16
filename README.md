@@ -59,6 +59,11 @@ Commit and push. The page shows the new version on its button.
 Make a folder for it (with an index.html using ../style.css and the same header: DFG.io / its name), and replace
 the dashed More to come card on the home page with a card linking to it (keep a More to come card after it if wanted).
 
+## Site icon
+
+The chicken icon for browser tabs, bookmarks and phone home screens is `favicon.ico` plus the PNGs in `icons/`.
+Every page links them in its `<head>`, right after its `<title>`; copy those five `<link>` lines into any new page.
+
 ## Putting it online (GitHub Pages, free for a public repo)
 
 1. Make a public repo named `<your-username>.github.io` and push this folder to it.
