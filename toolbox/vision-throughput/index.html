@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vision throughput · DFG Tools</title>
+<meta name="description" content="Measure production throughput with your phone camera: count products or robot cycles and get pieces per minute and per hour.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4ef,#111315);--ink:light-dark(#121416,#f1f1ea);--mute:light-dark(#5b6066,#a3a8ad);--card:light-dark(#ffffff,#1c1f22);--line:light-dark(#dcdcd4,#2c3034);--acc:#ffb400;--accInk:#121416;--red:#e6261f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,label.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;text-align:center;line-height:1.15}
+[hidden]{display:none!important}
+.btn:disabled{opacity:.45}
+.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+main{max-width:640px;margin:0 auto;padding:14px 14px 40px;display:flex;flex-direction:column;gap:12px}
+h2{font-size:17px;margin:6px 0 0}
+.hint{font-size:13px;color:var(--mute);margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header nav{font-size:14px;margin-bottom:6px}header nav a{color:var(--mute);text-decoration:none;font-weight:600}
+header h1{font-size:26px;font-weight:800;line-height:1.05;margin:0}
+header p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+</style>
+<header>
+  <nav><a href="../../">DFG.io</a> / <a href="../">Tools</a></nav>
+  <h1>Vision throughput</h1>
+  <p>Draw a zone where the product passes or the robot places. Each time something enters it, that counts as one cycle.</p>
+</header>
+
+<style>
+#stage{position:relative;width:100%;aspect-ratio:4/3;max-height:60vh;margin:0 auto;background:#000;border-radius:16px;overflow:hidden}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#stage video{object-fit:contain}
+#ov{touch-action:none;cursor:crosshair}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;color:#f1f1ea;background:repeating-linear-gradient(135deg,#1a1c1e 0 22px,#141618 22px 44px)}
+#empty svg{width:72px;height:72px}
+#empty p{margin:0;max-width:30ch;font-size:15px}
+.src{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#scrub{width:100%;height:32px;accent-color:var(--acc)}
+#msg{font-size:14px;min-height:1.5em;margin:0}
+#msg.warn{color:var(--red);font-weight:600}
+</style>
+<div id="stage">
+  <video id="vid" playsinline muted preload="auto"></video>
+  <canvas id="ov" aria-label="Video preview. Drag to draw the detection zone."></canvas>
+  <div id="empty">
+    <svg viewBox="0 0 72 72" fill="none" stroke="#ffb400" stroke-width="4"><rect x="6" y="18" width="60" height="40" rx="6"/><circle cx="36" cy="38" r="12"/><path d="M24 18l5-8h14l5 8"/><rect x="2" y="62" width="68" height="6" fill="#ffb400" stroke="none"/></svg>
+    <p>Hold the phone steady, side-on to the line or robot. Record 1–3 minutes of steady running.</p>
+  </div>
+</div>
+<input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in video" hidden>
+<div class="src">
+  <label class="btn pri" for="rec">Record clip<input id="rec" type="file" accept="video/*" capture="environment" hidden></label>
+  <label class="btn" for="pick">Choose video<input id="pick" type="file" accept="video/*" hidden></label>
+  <button class="btn" id="liveBtn" type="button">Live camera</button>
+</div>
+<p id="msg" role="status">Start by recording or choosing a video.</p>
+
+<style>
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;min-height:42px;font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ctl select{min-height:46px;border-radius:12px;border:2px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+#run{grid-column:1/-1;min-height:58px;font-size:20px;font-weight:800}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+<div class="ctl">
+  <div class="seg" role="group" aria-label="Detection mode">
+    <button type="button" id="mPres" aria-pressed="true">Presence</button>
+    <button type="button" id="mMot" aria-pressed="false">Motion</button>
+  </div>
+  <select id="speed" aria-label="Analysis speed">
+    <option value="1">Analyse at 1×</option>
+    <option value="2" selected>Analyse at 2×</option>
+    <option value="4">Analyse at 4×</option>
+  </select>
+  <button class="btn" id="refBtn" type="button" style="grid-column:1/-1">Use this frame as “zone empty”</button>
+  <button class="btn pri" id="run" type="button" disabled>Analyse video</button>
+</div>
+<div class="bar"><i id="prog"></i></div>
+<p class="hint" id="modeHint">Presence compares the zone with an empty reference frame and counts each time something enters it. Use it for products on a conveyor or a gripper arriving at a place point.</p>
+
+<style>
+.sig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+#chart{width:100%;height:150px;display:block;cursor:pointer}
+.sl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;align-items:center;gap:8px;font-size:14px}
+.sl input{width:100%;height:36px;accent-color:var(--acc)}
+.sl output{text-align:end;font-variant-numeric:tabular-nums;font-weight:600}
+.sigTop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.sigTop b{font-size:15px}
+.sigTop .btn{min-height:40px}
+</style>
+<section class="sig">
+  <div class="sigTop"><b>Zone signal</b><button class="btn" id="autoBtn" type="button">Auto threshold</button></div>
+  <canvas id="chart" aria-label="Signal from the detection zone over time, with detected events marked"></canvas>
+  <div class="sl"><label for="thr">Threshold</label><input id="thr" type="range" min="0.5" max="60" step="0.1" value="8"><output id="thrO">8.0</output></div>
+  <div class="sl"><label for="gap">Ignore re-triggers within</label><input id="gap" type="range" min="0" max="3000" step="50" value="300"><output id="gapO">0.30 s</output></div>
+  <p class="hint">The yellow ticks are counted events. Each one should line up with one product or one robot cycle; if not, adjust the threshold. Changing these sliders recalculates straight away; if you change the zone or mode, analyse the video again. Tap the graph to jump to that point in the video.</p>
+</section>
+
+<style>
+.res{background:var(--ink);color:var(--bg);border-radius:18px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.res .big b{display:block;font-size:46px;font-weight:800;line-height:1;color:var(--acc);font-variant-numeric:tabular-nums}
+.res .big span{font-size:14px;opacity:.85}
+.res dl{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;margin:0}
+.res dl div{border-top:1px solid color-mix(in srgb,var(--bg) 25%,transparent);padding-top:6px}
+.res dt{font-size:13px;opacity:.75}
+.res dd{margin:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.pitch{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 7em;gap:8px;align-items:center;font-size:14px}
+.pitch input{min-height:44px;border-radius:10px;border:0;padding:0 10px;font-size:16px;background:var(--bg);color:var(--ink);width:100%}
+#copy{grid-column:1/-1;background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+</style>
+<section class="res" aria-live="polite">
+  <div class="big"><b id="ppm">–</b><span id="ppmL">pieces / min</span></div>
+  <div class="big"><b id="pph">–</b><span>pieces / hour</span></div>
+  <dl>
+    <div><dt>Events counted</dt><dd id="cnt">0</dd></div>
+    <div><dt>Pieces (events × multiplier)</dt><dd id="pcs">0</dd></div>
+    <div><dt>Measured over</dt><dd id="span">–</dd></div>
+    <div><dt>Average cycle</dt><dd id="avg">–</dd></div>
+    <div><dt>Fastest / slowest</dt><dd id="mm">–</dd></div>
+    <div><dt>Cycle variation (±1 SD)</dt><dd id="sd">–</dd></div>
+    <div><dt>Average time in zone</dt><dd id="dwell">–</dd></div>
+    <div><dt>Line speed</dt><dd id="belt">–</dd></div>
+  </dl>
+  <label class="pitch" for="mult">Pieces per event (multiplier), e.g. 10 for a 10-piece pick. 0 means off: each event counts as 1.<input id="mult" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+  <label class="pitch" for="pitch">Distance between products (mm), if you know it, to work out line speed<input id="pitch" type="number" inputmode="decimal" min="0" placeholder="e.g. 250"></label>
+  <button class="btn" id="copy" type="button">Copy results</button>
+</section>
+
+<style>
+.cyc{display:flex;flex-direction:column;gap:3px}
+.cyc div{display:grid;grid-template-columns:2.6em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.cyc i{display:block;height:12px;border-radius:3px;background:var(--acc)}
+.cyc i.slow{background:var(--red)}
+.cyc em{font-style:normal;color:var(--mute)}
+.cyc span{text-align:end}
+</style>
+<section>
+  <h2>Cycle times</h2>
+  <p class="hint">Time between each event and the one before. Red bars are more than 25% slower than average, which can mean a stoppage, a missed piece or a double count.</p>
+  <div class="cyc" id="cyc"><p class="hint">Nothing yet.</p></div>
+</section>
+
+<style>
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px}
+summary{font-weight:700;cursor:pointer;min-height:28px}
+details ol{padding-inline-start:1.2em;margin:8px 0 0}
+details li{margin-bottom:6px}
+</style>
+<details>
+  <summary>Tips for good results</summary>
+  <ol>
+    <li>Prop the phone up so it doesn't move. Even small shakes look like motion.</li>
+    <li>Make the zone a narrow strip across the path, a bit bigger than one product, so only one item can be in it at a time.</li>
+    <li>For Presence mode, scrub to a moment when the zone is empty and tap “Use this frame as zone empty” before analysing. If you don't, the first frame is used.</li>
+    <li>Use Motion for a robot that never fully leaves the frame, or when the lighting changes. Set the zone where the arm moves during each cycle, and raise “Ignore re-triggers” to just under one cycle so each pick-and-place counts once.</li>
+    <li>Analysing at 1× checks the most frames. Use it for fast lines, where each piece passes in under about half a second.</li>
+    <li>The rate is worked out from the first to the last event, so 30 events give 29 cycles. Stoppages in the clip pull the rate down. Check for red bars.</li>
+  </ol>
+</details>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const video=$('vid'),ov=$('ov'),octx=ov.getContext('2d'),chart=$('chart'),cctx=chart.getContext('2d');
+const pcan=document.createElement('canvas'),pctx=pcan.getContext('2d',{willReadFrequently:true});
+const KEY='vision-tp-v1';
+let S={mult:0,mode:'presence',thr:8,gap:300,speed:2,pitch:'',roi:{x:.35,y:.25,w:.3,h:.5}};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let series=[],events=[],ref=null,prev=null,running=false,src=null,stream=null,t0=0,lastV=0,objURL=null,lastUI=0,drag=null,thrTouched=false,maxV=0;
+
+const msg=(t,warn)=>{$('msg').textContent=t;$('msg').className=warn?'warn':''};
+const fmtT=s=>{s=Math.max(0,s);const m=Math.floor(s/60),r=s-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1)};
+const f=(n,d)=>n>=1000?Math.round(n).toLocaleString():n.toFixed(d);
+
+/* ---------- frame sampling ---------- */
+function roiPx(){const W=video.videoWidth,H=video.videoHeight,r=S.roi;return{sx:Math.round(r.x*W),sy:Math.round(r.y*H),sw:Math.max(2,Math.round(r.w*W)),sh:Math.max(2,Math.round(r.h*H))}}
+function grab(){
+  const r=roiPx(),k=Math.min(1,96/Math.max(r.sw,r.sh)),w=Math.max(4,Math.round(r.sw*k)),h=Math.max(4,Math.round(r.sh*k));
+  if(pcan.width!==w)pcan.width=w;if(pcan.height!==h)pcan.height=h;
+  pctx.drawImage(video,r.sx,r.sy,r.sw,r.sh,0,0,w,h);
+  const d=pctx.getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
+  for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;
+  return g;
+}
+function diff(a,b){let s=0;for(let i=0;i<a.length;i++){const x=a[i]-b[i];s+=x<0?-x:x}return s/a.length/2.55}
+function sample(t){
+  if(!video.videoWidth)return;
+  const g=grab();let v;
+  if(S.mode==='presence'){if(!ref||ref.length!==g.length)ref=g;v=diff(g,ref)}
+  else{if(!prev||prev.length!==g.length){prev=g;return}v=diff(g,prev);prev=g}
+  lastV=v;if(v>maxV)maxV=v;series.push({t,v});
+}
+
+/* ---------- event detection ---------- */
+function detect(){
+  const ev=[],off=S.thr*0.7,gap=S.gap/1000;let on=false,cur=null;
+  for(const p of series){
+    if(!on&&p.v>=S.thr){on=true;const last=ev[ev.length-1];if(last&&p.t-last.t<gap)cur=last;else{cur={t:p.t,end:p.t};ev.push(cur)}}
+    else if(on&&p.v<off){on=false;cur.end=p.t}
+  }
+  if(on&&cur&&series.length)cur.end=series[series.length-1].t;
+  return ev;
+}
+const mul=()=>{const m=parseFloat(S.mult);return m>0?m:1};
+function stats(){
+  const n=events.length;if(n<2)return null;
+  const cyc=[];for(let i=1;i<n;i++)cyc.push(events[i].t-events[i-1].t);
+  const span=events[n-1].t-events[0].t;if(span<=0)return null;
+  const avg=span/(n-1),ppm=60/avg,sd=Math.sqrt(cyc.reduce((a,c)=>a+(c-avg)**2,0)/cyc.length);
+  const dw=events.filter(e=>e.end>e.t).map(e=>e.end-e.t);
+  return{n,cyc,span,avg,ppm:ppm*mul(),pph:ppm*60*mul(),eppm:ppm,sd,min:Math.min(...cyc),max:Math.max(...cyc),dwell:dw.length?dw.reduce((a,b)=>a+b,0)/dw.length:null};
+}
+function recompute(full){
+  events=detect();const s=stats();
+  $('cnt').textContent=events.length;
+  const m=mul();$('pcs').textContent=(Math.round(events.length*m*100)/100).toLocaleString();
+  $('ppm').textContent=s?f(s.ppm,s.ppm<10?2:1):'–';
+  $('pph').textContent=s?Math.round(s.pph).toLocaleString():'–';
+  $('span').textContent=s?fmtT(s.span):'–';
+  $('avg').textContent=s?s.avg.toFixed(2)+' s':'–';
+  $('mm').textContent=s?s.min.toFixed(2)+' / '+s.max.toFixed(2)+' s':'–';
+  $('sd').textContent=s?'± '+s.sd.toFixed(2)+' s':'–';
+  $('dwell').textContent=s&&s.dwell!=null?s.dwell.toFixed(2)+' s':'–';
+  const p=parseFloat(S.pitch);
+  $('belt').textContent=s&&p>0?(p/1000*s.eppm).toFixed(2)+' m/min':'–';
+  if(full!==false)renderCycles(s);
+  showThr();drawChart();
+}
+function renderCycles(s){
+  const el=$('cyc');
+  if(!s){el.innerHTML='<p class="hint">Nothing yet.</p>';return}
+  const mx=s.max,list=s.cyc.slice(-120);const off=s.cyc.length-list.length;
+  el.innerHTML=(off?`<p class="hint">Showing the last ${list.length} of ${s.cyc.length}.</p>`:'')+list.map((c,i)=>`<div><em>${i+off+2}</em><i class="${c>s.avg*1.25?'slow':''}" style="width:${Math.max(2,c/mx*100).toFixed(1)}%"></i><span>${c.toFixed(2)} s</span></div>`).join('');
+}
+
+/* ---------- drawing ---------- */
+function fit(c){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight,W=Math.round(w*d),H=Math.round(h*d);if(c.width!==W||c.height!==H){c.width=W;c.height=H}c.getContext('2d').setTransform(d,0,0,d,0,0);return[w,h]}
+function drawOv(){
+  const[w,h]=fit(ov);octx.clearRect(0,0,w,h);if(!src)return;
+  const r=S.roi,x=r.x*w,y=r.y*h,rw=r.w*w,rh=r.h*h;
+  octx.fillStyle='rgba(0,0,0,.38)';octx.fillRect(0,0,w,h);octx.clearRect(x,y,rw,rh);
+  if(running&&lastV>=S.thr){octx.fillStyle='rgba(255,180,0,.35)';octx.fillRect(x,y,rw,rh)}
+  octx.strokeStyle='#ffb400';octx.lineWidth=3;octx.strokeRect(x,y,rw,rh);
+  octx.fillStyle='#ffb400';octx.font='600 13px Figtree,sans-serif';octx.fillText(running?events.length+' counted':'zone',x+4,Math.max(14,y-6));
+}
+function drawChart(){
+  const[w,h]=fit(chart),c=cctx,cs=getComputedStyle(document.body);c.clearRect(0,0,w,h);
+  const ink=cs.color,mute=getComputedStyle($('modeHint')).color;
+  if(!series.length){c.fillStyle=mute;c.font='13px Figtree,sans-serif';c.fillText('The signal from the zone will appear here.',8,h/2);return}
+  const last=series[series.length-1].t;
+  let t1=src==='file'&&isFinite(video.duration)?video.duration:last,ta=src==='live'?Math.max(0,last-30):0;if(t1<=ta)t1=ta+1;
+  let vm=S.thr*1.3;for(const p of series)if(p.t>=ta&&p.v>vm)vm=p.v;vm*=1.05;
+  const X=t=>(t-ta)/(t1-ta)*w,Y=v=>h-3-v/vm*(h-6);
+  c.fillStyle='rgba(255,180,0,.85)';for(const e of events)if(e.t>=ta)c.fillRect(X(e.t)-1,0,2,h);
+  c.strokeStyle=ink;c.lineWidth=1.2;c.beginPath();let st=false;
+  for(const p of series){if(p.t<ta)continue;const px=X(p.t),py=Y(p.v);st?c.lineTo(px,py):(c.moveTo(px,py),st=true)}c.stroke();
+  c.strokeStyle='#e6261f';c.setLineDash([5,4]);c.beginPath();c.moveTo(0,Y(S.thr));c.lineTo(w,Y(S.thr));c.stroke();c.setLineDash([]);
+  if(src==='file'&&!running){c.fillStyle=mute;c.fillRect(X(video.currentTime),0,1,h)}
+}
+const ro=new ResizeObserver(()=>{drawOv();drawChart()});ro.observe(ov);ro.observe(chart);
+
+/* ---------- zone drawing ---------- */
+const norm=e=>{const b=ov.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}};
+ov.addEventListener('pointerdown',e=>{if(!src||(running&&src==='file'))return;ov.setPointerCapture(e.pointerId);drag={a:norm(e),old:{...S.roi}}});
+ov.addEventListener('pointermove',e=>{if(!drag)return;const b=norm(e),a=drag.a;S.roi={x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};drawOv()});
+const endDrag=()=>{if(!drag)return;if(S.roi.w<.03||S.roi.h<.03)S.roi=drag.old;else{ref=null;prev=null;save();if(src==='live'&&running){series=[];maxV=0;t0=performance.now()}msg(src==='file'?'Zone set. Now tap Analyse video.':'Zone set.')}drag=null;drawOv()};
+ov.addEventListener('pointerup',endDrag);ov.addEventListener('pointercancel',endDrag);
+
+/* ---------- sources ---------- */
+function resetData(){series=[];events=[];ref=null;prev=null;maxV=0;thrTouched=false;recompute()}
+function setAspect(){if(video.videoWidth)$('stage').style.aspectRatio=video.videoWidth+'/'+video.videoHeight}
+function stopLive(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null}
+function loadFile(file){
+  if(!file)return;stopRun();stopLive();
+  if(objURL)URL.revokeObjectURL(objURL);objURL=URL.createObjectURL(file);
+  src='file';video.src=objURL;video.load();resetData();
+  $('empty').hidden=true;$('scrub').hidden=false;$('run').disabled=false;$('run').textContent='Analyse video';$('speed').disabled=false;
+  msg('Loading video…');
+}
+['rec','pick'].forEach(id=>$(id).addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''}));
+video.addEventListener('loadedmetadata',()=>{setAspect();drawOv()});
+video.addEventListener('loadeddata',()=>{
+  if(src!=='file')return;
+  video.play().then(()=>{video.pause();video.currentTime=0}).catch(()=>{});
+  msg('Drag on the picture to draw the zone, then tap Analyse video.');drawOv();drawChart();
+});
+video.addEventListener('error',()=>{if(src==='file')msg('This video format can’t be played here. Try recording a new clip.',true)});
+video.addEventListener('timeupdate',()=>{if(src==='file'&&video.duration){$('scrub').value=Math.round(video.currentTime/video.duration*1000);$('prog').style.width=(video.currentTime/video.duration*100)+'%';if(!running)drawChart()}});
+video.addEventListener('seeked',()=>{if(!running)drawChart()});
+$('scrub').addEventListener('input',e=>{if(running||!video.duration)return;video.currentTime=e.target.value/1000*video.duration});
+
+$('liveBtn').addEventListener('click',async()=>{
+  stopRun();
+  let framed=false;try{framed=window.top!==window}catch(e){framed=true}
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    msg(framed?'Live camera is blocked inside the Claude app. Use Record clip, or host this page on an https address.':'Phone browsers only allow the camera on pages served over https, not on files opened from storage. Put this file on an https address (e.g. Netlify Drop or GitHub Pages) and open it from there. Record clip still works here.',true);return;
+  }
+  try{
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})}
+    catch(e){if(e&&e.name==='OverconstrainedError')stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});else throw e}
+  }catch(e){
+    const n=e&&e.name;
+    msg(n==='NotAllowedError'||n==='SecurityError'?(framed?'Live camera is blocked inside the Claude app. Use Record clip, or host this page on an https address.':'Camera permission was refused. Allow the camera for this site in your browser’s settings, then reload.'):
+        n==='NotFoundError'?'No camera was found.':
+        n==='NotReadableError'?'The camera is in use by another app. Close it and try again.':
+        'The camera couldn’t start ('+(n||'unknown error')+'). Record clip still works.',true);
+    return;
+  }
+  if(objURL){URL.revokeObjectURL(objURL);objURL=null}
+  video.removeAttribute('src');video.srcObject=stream;src='live';
+  try{await video.play()}catch(e){}
+  setAspect();resetData();$('empty').hidden=true;$('scrub').hidden=true;$('run').disabled=false;$('run').textContent='Start counting';$('speed').disabled=true;$('prog').style.width='0';
+  msg('Draw the zone, then tap Start counting.');
+  const sid=stream;
+  const loop=()=>{if(src!=='live'||stream!==sid)return;
+    if(running){sample((performance.now()-t0)/1000);const n=performance.now();if(n-lastUI>200){lastUI=n;recompute(false)}}
+    drawOv();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+});
+
+/* ---------- run ---------- */
+const seekTo=t=>new Promise(r=>{if(Math.abs(video.currentTime-t)<.001&&video.readyState>=2)return r();video.addEventListener('seeked',()=>r(),{once:true});video.currentTime=t});
+function stopRun(){if(!running)return;running=false;if(src==='file')video.pause();finish()}
+function finish(){
+  if(!thrTouched&&series.length>10)autoThr(true);
+  recompute();drawOv();
+  $('run').textContent=src==='live'?'Start counting':'Analyse again';
+  const s=stats();
+  msg(s?`Done: ${events.length} events found. Check the yellow ticks match real cycles.`:series.length?'No repeating events found yet. Try a tighter zone or lower the threshold.':'Stopped.',!s&&series.length>0);
+}
+async function analyse(){
+  running=true;series=[];events=[];prev=null;maxV=0;$('run').textContent='Stop';msg('Analysing…');
+  if(S.mode==='presence'&&!ref){await seekTo(0);ref=grab()}
+  await seekTo(0);video.playbackRate=parseFloat(S.speed)||1;
+  const rv='requestVideoFrameCallback' in video;
+  const step=(now,meta)=>{
+    if(!running)return;
+    sample(meta?meta.mediaTime:video.currentTime);
+    const n=performance.now();if(n-lastUI>150){lastUI=n;recompute(false)}
+    drawOv();
+    if(!video.ended)rv?video.requestVideoFrameCallback(step):requestAnimationFrame(()=>step(0,null));
+  };
+  try{await video.play()}catch(e){running=false;msg('The video wouldn’t play. Tap Analyse video again.',true);$('run').textContent='Analyse video';return}
+  rv?video.requestVideoFrameCallback(step):requestAnimationFrame(()=>step(0,null));
+}
+video.addEventListener('ended',()=>{if(running&&src==='file'){running=false;finish()}});
+$('run').addEventListener('click',()=>{
+  if(!src)return;
+  if(running){stopRun();return}
+  if(src==='file')analyse();
+  else{series=[];events=[];prev=null;maxV=0;t0=performance.now();running=true;$('run').textContent='Stop';msg('Counting… keep the phone still.')}
+});
+$('refBtn').addEventListener('click',()=>{
+  if(!src||!video.videoWidth){msg('Load a video or start the camera first.',true);return}
+  ref=grab();msg('Saved this frame as the empty-zone reference.'+(src==='file'?' Now tap Analyse video.':''));
+});
+
+/* ---------- settings ---------- */
+function setMode(m){S.mode=m;save();ref=null;prev=null;$('mPres').setAttribute('aria-pressed',m==='presence');$('mMot').setAttribute('aria-pressed',m==='motion');
+  $('modeHint').textContent=m==='presence'?'Presence compares the zone with an empty reference frame and counts each time something enters it. Use it for products on a conveyor or a gripper arriving at a place point.':'Motion counts each burst of movement in the zone. Use it for robot arms, or when the background is never empty. Set “Ignore re-triggers” to just under one cycle time.'}
+$('mPres').addEventListener('click',()=>setMode('presence'));$('mMot').addEventListener('click',()=>setMode('motion'));
+$('speed').addEventListener('change',e=>{S.speed=e.target.value;save()});
+function showThr(){$('thr').max=Math.max(20,Math.ceil(maxV*1.1),Math.ceil(S.thr));$('thr').value=S.thr;$('thrO').textContent=(+S.thr).toFixed(1)}
+$('thr').addEventListener('input',e=>{S.thr=parseFloat(e.target.value);thrTouched=true;$('thrO').textContent=S.thr.toFixed(1);save();recompute()});
+$('gap').addEventListener('input',e=>{S.gap=parseInt(e.target.value,10);$('gapO').textContent=(S.gap/1000).toFixed(2)+' s';save();recompute()});
+$('pitch').addEventListener('input',e=>{S.pitch=e.target.value;save();recompute(false)});
+$('mult').addEventListener('input',e=>{S.mult=e.target.value;save();recompute(false)});
+function autoThr(quiet){
+  if(series.length<10){if(!quiet)msg('Analyse a video first, so there is a signal to set the threshold from.',true);return}
+  const v=series.map(p=>p.v).sort((a,b)=>a-b),lo=v[Math.floor(v.length*.1)],hi=v[Math.floor(v.length*.97)];
+  if(hi-lo<.6){if(!quiet)msg('The signal barely changes. Make the zone smaller and tighter on where items pass.',true);return}
+  S.thr=Math.round((lo+(hi-lo)*.45)*10)/10;save();showThr();recompute();
+  if(!quiet)msg('Threshold set automatically. Check that the ticks match real cycles.');
+}
+$('autoBtn').addEventListener('click',()=>{thrTouched=true;autoThr(false)});
+$('chart').addEventListener('click',e=>{if(src!=='file'||running||!video.duration)return;const b=chart.getBoundingClientRect();video.currentTime=(e.clientX-b.left)/b.width*video.duration});
+$('copy').addEventListener('click',async()=>{
+  const s=stats();if(!s){msg('No results to copy yet.',true);return}
+  const p=parseFloat(S.pitch);
+  const m=mul();
+  const t=`Throughput: ${s.ppm.toFixed(2)} ppm / ${Math.round(s.pph)} pph`+(m!==1?` (×${m} pieces per event)`:'')+`\nEvents: ${s.n} over ${fmtT(s.span)}`+(m!==1?` = ${Math.round(s.n*m*100)/100} pieces`:'')+`\nAvg cycle: ${s.avg.toFixed(2)} s (±${s.sd.toFixed(2)}), min ${s.min.toFixed(2)} s, max ${s.max.toFixed(2)} s`+(s.dwell!=null?`\nAvg time in zone: ${s.dwell.toFixed(2)} s`:'')+(p>0?`\nLine speed: ${(p/1000*s.eppm).toFixed(2)} m/min (pitch ${p} mm)`:'');
+  try{await navigator.clipboard.writeText(t);msg('Results copied.')}catch(e){msg('Copy was blocked. Select the numbers above instead.',true)}
+});
+
+/* ---------- init ---------- */
+setMode(S.mode);$('speed').value=S.speed;$('gap').value=S.gap;$('gapO').textContent=(S.gap/1000).toFixed(2)+' s';$('pitch').value=S.pitch;$('mult').value=S.mult||'';showThr();recompute();
+}
+</script>
+</body>
+</html>

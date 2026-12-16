@@ -18,6 +18,17 @@ Live at https://deepfriedgalliform.github.io/
 - `<project>/index.html`: the project's page, an Install button for each board
 - `<project>/manifest-<board>.json` and `<project>/firmware/<board>/*.bin`: written by `tools/publish.ps1`
 
+## DFG Tools
+
+Browser tools that run on a phone or computer, in `toolbox/` (the `tools/` folder holds this site's build
+scripts). Each tool is one self-contained page.
+
+- `toolbox/index.html`: DFG Tools, a card for each tool
+- `toolbox/vision-throughput/index.html`: counts products or robot cycles from the camera or a video and
+  shows pieces per minute and per hour. Live camera mode needs HTTPS, which Pages gives.
+
+To add a tool, make `toolbox/<name>/index.html` and add a card for it on `toolbox/index.html`.
+
 ## Publishing a new build
 
 Build the firmware as usual (for MultiTouch: `tools\build.ps1 -Board amoledc` in its repo), then here:
